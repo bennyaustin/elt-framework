@@ -10,7 +10,7 @@ import httpx
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import jwt
-from jose.exceptions import JOSEError
+from jose.exceptions import JOSEError, JWTError
 
 from app.config import Settings, get_settings
 
@@ -55,13 +55,30 @@ async def verify_token(
 
     token = credentials.credentials
     try:
-        signing_key = _get_signing_key(token, settings.aad_jwks_uri)
+        # Unverified version selects trusted validation settings, never arbitrary URLs.
+        token_version = jwt.get_unverified_claims(token).get("ver")
+        if token_version == "1.0":
+            issuer = f"https://sts.windows.net/{settings.api_aad_tenant_id}/"
+            jwks_uri = settings.aad_v1_jwks_uri
+            audience = settings.api_aad_audience
+        elif token_version == "2.0":
+            issuer = settings.aad_authority
+            jwks_uri = settings.aad_jwks_uri
+            audience = (
+                settings.api_aad_v2_audience
+                if settings.api_aad_v2_audience is not None
+                else settings.api_aad_audience
+            )
+        else:
+            raise JWTError("Unsupported access token version")
+
+        signing_key = _get_signing_key(token, jwks_uri)
         claims = jwt.decode(
             token,
             signing_key,
             algorithms=["RS256"],
-            audience=settings.api_aad_audience,
-            issuer=f"https://login.microsoftonline.com/{settings.api_aad_tenant_id}/v2.0",
+            audience=audience,
+            issuer=issuer,
         )
     except JOSEError as exc:
         raise HTTPException(

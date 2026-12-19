@@ -53,8 +53,26 @@ Copy `.env.example` to `.env` and fill in values:
 | `AAD_CLIENT_ID` | Service principal client ID (DB auth) |
 | `AAD_CLIENT_SECRET` | Service principal secret (DB auth) |
 | `API_AAD_TENANT_ID` | Entra tenant ID that issues caller tokens (usually same tenant) |
-| `API_AAD_AUDIENCE` | Expected `aud` claim / App ID URI for this API's app registration |
+| `API_AAD_AUDIENCE` | Expected `aud` claim for v1 tokens; also used for v2 unless overridden |
+| `API_AAD_V2_AUDIENCE` | Optional expected `aud` for v2 tokens, typically the API's application (client) ID |
 | `API_AAD_ALLOWED_APP_IDS` | Comma-separated list of allowed caller `appid`/`azp` claims |
+
+### Access-token versions
+The API accepts both Entra v1 (`ver: "1.0"`) and v2 (`ver: "2.0"`) access tokens.
+Each version is validated against its tenant-specific issuer and signing keys:
+v1 uses `https://sts.windows.net/<tenant-id>/`, and v2 uses
+`https://login.microsoftonline.com/<tenant-id>/v2.0`. Signature, audience, expiry,
+and configured caller allow-list checks apply to both versions.
+
+Set `API_AAD_AUDIENCE` to the API's v1 audience (typically its App ID URI).
+If v2 tokens use a different audience, set `API_AAD_V2_AUDIENCE` to the API's
+application (client) ID. Existing v2-only configurations can leave it unset.
+Restart the API after changing configuration.
+
+To issue v1 tokens, set `api.requestedAccessTokenVersion` to `1` in the API's
+Entra app registration manifest, then request a fresh token. This setting controls
+the access-token format even when using the v2 token endpoint. For client-credentials
+requests to that endpoint, use the scope `<API-App-ID-URI>/.default`.
 
 ## Running locally
 ```powershell
